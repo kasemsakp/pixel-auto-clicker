@@ -1,62 +1,62 @@
 # PixelAutoClicker
 
-เครื่องมือ Windows automation สำหรับตรวจจับการเปลี่ยนแปลงสีของ pixel บนหน้าจอ แล้วคลิกโดยอัตโนมัติ
+A Windows automation tool that detects color changes of pixels on the screen and clicks them automatically.
 
 ## Stack
 
-- **Language**: AutoHotkey v2.0 (ต้องติดตั้ง AHK v2 ก่อน — ไม่ใช่ v1)
-- **Platform**: Windows เท่านั้น
-- **No build step**: รันตรงจาก `.ahk` script
-- **No external libs**: ใช้ built-in AHK ล้วน
+- **Language**: AutoHotkey v2.0 (AHK v2 must be installed first, not v1)
+- **Platform**: Windows only
+- **No build step**: runs directly from the `.ahk` script
+- **No external libs**: built-in AHK only
 
 ## Files
 
 ```
-PixelAutoClicker.ahk      ← main: GUI + monitoring loop + save/load (~560 บรรทัด; หน้าต่างกว้าง 500)
-PixelLogic.ahk            ← logic ที่ทดสอบได้ (#Include โดย main + tests) — ไม่แตะ GUI/จอ
-PixelAutoClicker.ini      ← config / calibration ที่ user save ไว้ (auto-generated)
-tests\run_tests.ahk       ← unit tests pure logic (assert harness, ไม่พึ่ง framework)
-tests\gui_rebuild_test.ahk← regression: rebuild GUI จาก handler ต้องไม่ crash
-tests\run_tests.ps1       ← runner: รันทั้งสองไฟล์ แล้วคืน exit code
-tests\MANUAL_CHECKLIST.md ← เช็คลิสต์ส่วน GUI/คลิกจอ (auto-test ไม่ได้)
+PixelAutoClicker.ahk      ← main: GUI + monitoring loop + save/load (~560 lines; window width 500)
+PixelLogic.ahk            ← testable logic (#Included by main + tests); never touches GUI/screen
+PixelAutoClicker.ini      ← config / calibration saved by the user (auto-generated, not committed)
+tests\run_tests.ahk       ← pure-logic unit tests (own assert harness, no framework)
+tests\gui_rebuild_test.ahk← regression: rebuilding the GUI from a handler must not crash
+tests\run_tests.ps1       ← runner: runs both files and returns an exit code
+tests\MANUAL_CHECKLIST.md ← checklist for GUI/screen-click behavior (cannot be auto-tested)
 ```
 
-## วิธีรัน
+## How to run
 
 ```
 autohotkey PixelAutoClicker.ahk
 ```
 
-หรือ double-click ที่ไฟล์ `.ahk` ใน Explorer (ต้องมี AHK v2 associate ไว้)
+Or double-click the `.ahk` file in Explorer (AHK v2 must be associated with it).
 
 ## Hotkeys
 
 | Key | Action |
 |-----|--------|
 | **F6** | Toggle Start / Stop monitoring |
-| **F5** | Capture coordinate ขณะอยู่ใน pick mode |
-| **Esc** | ยกเลิก pick mode |
-| **Left-click** | เลือก pixel target ขณะอยู่ใน pick mode |
+| **F5** | Capture coordinate while in pick mode |
+| **Esc** | Cancel pick mode |
+| **Left-click** | Select the pixel target while in pick mode |
 
 ## Architecture
 
-### State globals (บรรทัดหลัก)
+### State globals (main ones)
 
 | Variable | Role |
 |----------|------|
 | `isRunning` | monitoring on/off |
-| `isPicking` | กำลัง pick coordinate อยู่ |
-| `checkBusy` | re-entry guard กัน overlapping timer callback |
-| `rowCount` | จำนวนแถวปัจจุบัน (dynamic, `MIN_ROWS`=1 … `MAX_ROWS`=30) — ทุก loop ใช้ค่านี้ ไม่ใช่ literal 10 |
-| `rowBaseline[]` | baseline color แต่ละ row (integer RGB) — ตั้งตอน **Pick/Load** เท่านั้น ไม่ทับตอน START |
-| `rowLastClick[]` | timestamp คลิกล่าสุด (0 = พร้อมคลิก) — ใช้ทำ Repeat cooldown |
-| `gWinX/gWinY` | จำตำแหน่งหน้าต่างไว้ก่อน rebuild เพื่อ show ที่เดิม |
+| `isPicking` | currently picking a coordinate |
+| `checkBusy` | re-entry guard against overlapping timer callbacks |
+| `rowCount` | current number of rows (dynamic, `MIN_ROWS`=1 … `MAX_ROWS`=30); every loop uses this, never a literal 10 |
+| `rowBaseline[]` | baseline color per row (integer RGB); set only on **Pick/Load**, never overwritten on START |
+| `rowLastClick[]` | timestamp of the last click (0 = ready to click); used for the Repeat cooldown |
+| `gWinX/gWinY` | window position remembered before a rebuild so it reappears in the same place |
 
 ### Timer loop
 
-- `SetTimer CheckPixel, Poll` — polling เดียว, ไม่มี multi-thread
-- `checkBusy` flag ป้องกัน callback ซ้อนกัน
-- `CoordMode "Pixel", "Screen"` — coordinate เป็น absolute screen เสมอ
+- `SetTimer CheckPixel, Poll`: a single poll, no multi-threading
+- The `checkBusy` flag prevents overlapping callbacks
+- `CoordMode "Pixel", "Screen"`: coordinates are always absolute screen coordinates
 
 ### Color delta algorithm
 
@@ -70,121 +70,121 @@ trigger when delta > Tolerance
 ```ini
 [Settings]
 Tolerance=20   ; 0–100, color diff threshold
-Poll=100       ; ms ระหว่าง color check แต่ละรอบ
-Delay=100      ; ms ระหว่าง row clicks (sequential)
-Repeat=500     ; ms cooldown ก่อนคลิก row เดิมซ้ำ
-RowCount=10    ; จำนวนแถว (โหลดแล้ว rebuild GUI ให้ตรง); ถ้าไม่มี key นี้ (ini เก่า) → นับ [RowN] section เอง
+Poll=100       ; ms between color checks
+Delay=100      ; ms between row clicks (sequential)
+Repeat=500     ; ms cooldown before clicking the same row again
+RowCount=10    ; number of rows (GUI is rebuilt to match on load); if missing (old ini) → counts [RowN] sections instead
 
 [Row1]
 On=1           ; 1=enabled
 X=237
 Y=1154
-Color=#003250F ; hex display เท่านั้น
-Baseline=...   ; integer RGB ใช้ compare จริง
+Color=#003250F ; hex, display only
+Baseline=...   ; integer RGB, used for the actual comparison
 ```
 
-Row sections มี `[Row1]` ถึง `[Row{RowCount}]` — Save จะลบ section แถวที่เกินทิ้ง (ถ้าเคยมีมากกว่า)
+Row sections go from `[Row1]` to `[Row{RowCount}]`. Save deletes sections for rows beyond that (if there used to be more).
 
-## การทำงานตอน monitoring (รายละเอียด — เคยเข้าใจผิดบ่อย)
+## Monitoring behavior (details, often misunderstood)
 
-### ลำดับ detect → click
-`CheckPixel()` ทำงานทุก `Poll` ms แบ่งเป็น 2 phase:
-- **Phase 1 — scan:** วน `Loop rowCount` ทีละ row → อ่านสี → เทียบ baseline → row ไหน `delta > tol` เก็บลง `triggered[]` (**ยังไม่คลิก**)
-- **Phase 2 — click:** scan ครบทุก row ก่อน แล้วค่อยวน `triggered[]` คลิกตามลำดับ row น้อย→มาก มี `Delay` คั่นแต่ละครั้ง
+### Detect → click order
+`CheckPixel()` runs every `Poll` ms in 2 phases:
+- **Phase 1 (scan):** `Loop rowCount` row by row → read color → compare to baseline → rows with `delta > tol` go into `triggered[]` (**no click yet**)
+- **Phase 2 (click):** only after every row is scanned, loop over `triggered[]` and click in row order (low → high), with `Delay` between clicks
 
-→ สรุป: **detect พร้อมกันทุกจุด** (ใน loop เดียว เร็วระดับ <1ms) แต่ **คลิกต่อคิว** — row ท้าย ๆ รอนานกว่า (row สุดท้าย ≈ (rowCount−1)×`Delay`)
+→ In short: **detection covers all points at once** (one loop, <1ms), but **clicks are queued**. Later rows wait longer (the last row ≈ (rowCount−1)×`Delay`).
 
-### Re-check ก่อนคลิก
-ก่อนคลิกแต่ละ row ใน phase 2 จะ **อ่านสีซ้ำอีกครั้ง** เทียบ baseline:
-- ปุ่มยังอยู่ (delta > tol) → คลิก + set `rowLastClick = now`
-- ปุ่มหายไปแล้วระหว่างต่อคิว (delta ≤ tol) → **ข้าม ไม่คลิก** + reset `rowLastClick = 0` (พร้อม trigger รอบหน้า)
+### Re-check before clicking
+Before clicking each row in phase 2, the color is **read again** and compared to the baseline:
+- Button still there (delta > tol) → click + set `rowLastClick = now`
+- Button disappeared while queued (delta ≤ tol) → **skip, no click** + reset `rowLastClick = 0` (ready to trigger next round)
 
-กันคลิกหลงตำแหน่งเมื่อปุ่มหายระหว่างรอคิว — สำคัญกับ row ท้าย ๆ ที่รอนาน
+This prevents stray clicks when a button disappears while waiting in the queue, which matters for later rows that wait longer.
 
-### baseline ถูกตั้งตอน setup ไม่ใช่ตอน START ← สำคัญ
-- baseline มาจาก **Pick** (ตอนคลิกเลือกจุด) หรือ **Load** (จาก `.ini`) เท่านั้น
-- กด **START** จะ **ไม่อ่านสีใหม่ทับ baseline** — แค่ reset `rowLastClick` + ติด 🟢 แล้วเริ่ม poll
-- ผล: ถ้ามีปุ่มเด้งค้างรออยู่ **ก่อน**กด START → delta เทียบ baseline เดิมพุ่งทันที → **คลิกได้ในรอบ scan แรก** (พฤติกรรมที่ตั้งใจ)
-- ⚠️ ประวัติ: เวอร์ชันเก่าเคยอ่านสีทับ baseline ตอน START ทำให้ปุ่มที่เด้งค้างถูกจำเป็น baseline → ไม่คลิก (แก้แล้ว — **ห้าม revert กลับไปอ่านสีใน `ToggleRunning`**)
+### Baseline is set during setup, not on START ← important
+- The baseline comes only from **Pick** (when selecting the point) or **Load** (from the `.ini`)
+- Pressing **START** does **not re-read colors over the baseline**; it only resets `rowLastClick`, shows 🟢 and starts polling
+- Result: if a button is already showing **before** START is pressed → the delta against the old baseline is high immediately → **clicked in the first scan** (intended behavior)
+- ⚠️ History: an older version re-read colors into the baseline on START, so a button already showing became the baseline and was never clicked (fixed; **do not revert to reading colors in `ToggleRunning`**)
 
-### Guard row ที่ยังไม่ได้ Pick
-- row ที่ enable แต่ `X=0 && Y=0` (default ตอนยังไม่ Pick) ถูก **ข้าม** ทั้งใน scan — ไม่ poll ไม่คลิก
-- ตอนกด START row แบบนี้ขึ้น **⚠️** แทน 🟢
-- กันคลิกหลงมุมจอ (0,0) — ข้อแลก: ถ้าจุดจริงอยู่ที่ (0,0) พอดีจะโดนข้ามด้วย (แทบไม่เกิดจริง)
+### Guard for rows not yet picked
+- A row that is enabled but has `X=0 && Y=0` (the default before Pick) is **skipped** in the scan: no polling, no clicking
+- On START such rows show **⚠️** instead of 🟢
+- Prevents stray clicks in the screen corner (0,0). Trade-off: a real point exactly at (0,0) is skipped too (practically never happens)
 
-### สถานะต่อ row (`gArm`)
-- 🟢 armed (สีตรง baseline) · 🔴 triggered (สีเปลี่ยนเกิน tol) · ⚠️ enable แต่ยังไม่ Pick · ว่าง = ปิด
-- Repeat: หลังคลิก row จะคลิกซ้ำได้เมื่อผ่าน `Repeat` ms; ถ้าสีกลับมา baseline ก่อนครบ → reset `rowLastClick=0` ทันที (พร้อมคลิกใหม่โดยไม่รอ cooldown)
+### Per-row status (`gArm`)
+- 🟢 armed (color matches baseline) · 🔴 triggered (color changed beyond tol) · ⚠️ enabled but not picked · empty = off
+- Repeat: after a click, the row can be clicked again once `Repeat` ms has passed; if the color returns to baseline first → `rowLastClick=0` is reset immediately (ready to click again without waiting for the cooldown)
 
-### ปุ่ม 🗑 Delete (ต่อ row)
-- **ลบ row นั้นทิ้งจริง** แล้วเลื่อนแถวล่างขึ้นมาแทน (`rowCount--`) — ผ่าน `DeleteRow(idx)`
-- เหลือแถวเดียว (`rowCount = MIN_ROWS`) ลบไม่ได้ → reset ค่าในแถวแทน
-- เปลี่ยนแค่บนหน้าจอ — **ต้องกด 💾 Save เอง** ถึงจะเขียน `.ini` (Save ลบ section แถวที่หายไปให้ด้วย)
+### 🗑 Delete button (per row)
+- **Actually removes that row** and shifts the rows below it up (`rowCount--`) via `DeleteRow(idx)`
+- With only one row left (`rowCount = MIN_ROWS`) it cannot be deleted → the row's values are reset instead
+- Changes only the screen; **you must press 💾 Save** to write the `.ini` (Save also deletes sections of removed rows)
 
-### Dynamic rows — ➕ Add / 🗑 Delete (rebuild pattern)
-AHK v2 ลบ control ทีละตัวไม่ได้ จึงใช้ **snapshot → destroy → rebuild → restore**:
+### Dynamic rows: ➕ Add / 🗑 Delete (rebuild pattern)
+AHK v2 cannot remove individual controls, so it uses **snapshot → destroy → rebuild → restore**:
 
-`SetRowCount(n)` (ใช้โดย ➕ Add และ Load — เพิ่ม/ลดที่ท้าย):
-1. clamp `n` เข้า `[MIN_ROWS, MAX_ROWS]` (1–30); ถ้า `n = rowCount` คืนเลย ไม่ทำอะไร
-2. ถ้ากำลัง run → `SetTimer CheckPixel, 0` (pause)
-3. **snapshot** ค่า On/X/Y/Color ของแถวเดิม (อยู่ใน control ที่กำลังจะถูก destroy)
-4. ปรับขนาด `rowBaseline[]` / `rowLastClick[]` ที่ท้าย array (อยู่ใน memory — รอด rebuild)
-5. จำตำแหน่งหน้าต่าง (`MyGui.GetPos`) → `MyGui.Destroy()` → `BuildGUI()`
-6. **restore** ค่ากลับเข้า control ใหม่ (เฉพาะแถวที่ยังอยู่)
-7. ถ้าเดิม run อยู่ → `ArmRows()` + เปลี่ยนปุ่มเป็น STOP + resume timer
+`SetRowCount(n)` (used by ➕ Add and Load; adds/removes at the end):
+1. Clamp `n` to `[MIN_ROWS, MAX_ROWS]` (1–30); if `n = rowCount`, return without doing anything
+2. If running → `SetTimer CheckPixel, 0` (pause)
+3. **Snapshot** On/X/Y/Color of the existing rows (they live in controls about to be destroyed)
+4. Resize `rowBaseline[]` / `rowLastClick[]` at the end of the arrays (in memory, they survive the rebuild)
+5. Remember the window position (`MyGui.GetPos`) → `MyGui.Destroy()` → `BuildGUI()`
+6. **Restore** values into the new controls (only for rows that still exist)
+7. If it was running → `ArmRows()` + switch the button to STOP + resume the timer
 
-`DeleteRow(idx)` (ใช้โดย 🗑 — ลบเฉพาะจุด): pattern เดียวกัน แต่ snapshot **ข้าม `idx`** ทั้ง control values *และ* `rowBaseline/rowLastClick` (assign array ใหม่ทับเลย) → แถวล่างเลื่อน index ขึ้นเองตอน restore
+`DeleteRow(idx)` (used by 🗑; removes one specific row): same pattern, but the snapshot **skips `idx`** for both control values *and* `rowBaseline/rowLastClick` (new arrays are assigned outright) → rows below shift their index up on restore
 
-**กับดักสำคัญ:** หลัง rebuild ทุก control เป็น instance ใหม่ (ค่า default) → **ห้าม set ค่า control ก่อนเรียก `SetRowCount`** เพราะจะหาย. ดู `LoadConfig` ที่เรียง `SetRowCount` ก่อนแล้วค่อย set `gTol/gDelay/...` และ populate row
+**Key pitfall:** after a rebuild every control is a new instance (default values) → **never set control values before calling `SetRowCount`**, they will be lost. See `LoadConfig`, which calls `SetRowCount` first and only then sets `gTol/gDelay/...` and populates rows.
 
-`BuildGUI()` ต้อง **reset `gOn/gX/gY/gClr/gArm := []` ที่ต้นฟังก์ชัน** ไม่งั้นรอบ rebuild จะ `Push` ทับ array เดิม → index ผิด
+`BuildGUI()` must **reset `gOn/gX/gY/gClr/gArm := []` at the start of the function**, otherwise a rebuild will `Push` onto the old arrays → wrong indexes.
 
-**🔴 กับดักร้ายแรง — ห้ามเรียก `MyGui.Destroy()` ตรง ๆ จาก event handler ของปุ่มบน GUI ตัวเดียวกัน**
-พอ handler return กลับไปที่ message loop ของ Gui ที่เพิ่งถูก destroy → เข้าถึง memory ที่ free แล้ว → **crash "Invalid memory read/write"** (call stack: `Gui`). ดังนั้นปุ่มที่ทำให้ rebuild (➕ Add / 📂 Load / 🗑 Delete) ต้อง **defer** ออกไปรันนอก handler:
+**🔴 Critical pitfall: never call `MyGui.Destroy()` directly from an event handler of a button on the same GUI**
+When the handler returns to the message loop of the GUI that was just destroyed → it accesses freed memory → **crash "Invalid memory read/write"** (call stack: `Gui`). So buttons that trigger a rebuild (➕ Add / 📂 Load / 🗑 Delete) must **defer** the work outside the handler:
 ```ahk
-.OnEvent("Click", (*) => SetTimer(AddRow, -1))          ; ✅ run หลัง handler return
+.OnEvent("Click", (*) => SetTimer(AddRow, -1))          ; ✅ runs after the handler returns
 .OnEvent("Click", (*) => SetTimer(DeleteRow.Bind(i), -1))
-; .OnEvent("Click", AddRow)   ; ❌ AddRow→Destroy ใน handler → crash
+; .OnEvent("Click", AddRow)   ; ❌ AddRow→Destroy inside the handler → crash
 ```
-(การเรียก `LoadConfig`/`SetRowCount` ตอน startup ที่ line ~58 ไม่ต้อง defer เพราะอยู่ใน auto-execute thread ไม่ใช่ event handler)
+(Calling `LoadConfig`/`SetRowCount` at startup around line ~58 does not need deferring, because it runs in the auto-execute thread, not in an event handler.)
 
 ## Features
 
-- Monitor หลายจุดพร้อมกัน — ปรับจำนวนแถวได้ 1–30 (default 10): ➕ Add เพิ่มท้าย, 🗑 ลบทีละแถว
-- แต่ละ row มี enable toggle, XY input, baseline color preview, status indicator (🟢/🔴/⚠️), ปุ่ม 📍 Pick + ปุ่ม 🎯 Go + ปุ่ม 🗑 Delete
-- ปุ่ม 🎯 Go (`GoToPoint(idx)`): เลื่อนเมาส์ไปที่ (X, Y) ของแถวนั้นเฉยๆ ไม่คลิก — ใช้ตรวจว่าจุดที่บันทึกไว้อยู่ตรงไหนของจอ; แถวที่ยังไม่ Pick (X=0 && Y=0) จะแจ้งใน status แล้วไม่ขยับเมาส์. ผูก handler ผ่าน closure `MakeGoFn(i)` และไม่ rebuild GUI จึงไม่ต้อง defer ด้วย `SetTimer`
-- ช่อง **On** ต่อแถวคือ checkbox ที่มีข้อความ "On" กำกับในตัว (ไม่มีหัวคอลัมน์ On แยก) — toggle เปิด/ปิดจุดนั้น (ไม่ติ๊ก = ข้ามทั้ง scan และคลิก)
-- ข้อความบนหน้าจอ (label / status / tooltip) เป็นภาษาอังกฤษทั้งหมด — ถ้าเพิ่มข้อความใหม่ให้ใช้อังกฤษ; ภาษาไทยอยู่แค่ในคอมเมนต์โค้ดกับเอกสารนี้
+- Monitors many points at once; number of rows adjustable 1–30 (default 10): ➕ Add appends, 🗑 deletes one row
+- Each row has an enable toggle, XY inputs, baseline color preview, status indicator (🟢/🔴/⚠️), a 📍 Pick button, a 🎯 Go button and a 🗑 Delete button
+- 🎯 Go (`GoToPoint(idx)`): just moves the mouse to that row's (X, Y) without clicking, to check where the saved point is on screen; for rows not yet picked (X=0 && Y=0) it reports in the status bar and does not move the mouse. Bound via the closure `MakeGoFn(i)` and does not rebuild the GUI, so it needs no `SetTimer` defer
+- The **On** field per row is a checkbox with its own "On" label (no separate On column header); it toggles that point on/off (unchecked = skipped in both scan and click)
+- All on-screen text (labels / status / tooltips) is in English; use English for any new text. Thai appears only in code comments
 - Settings panel: Tolerance, Poll, Delay, Repeat
-- Save/Load config ไป/จาก `.ini` (รวมจำนวนแถว)
-- Auto-load config ตอนเปิดโปรแกรม (ถ้าไฟล์มีอยู่)
+- Save/Load config to/from `.ini` (including the number of rows)
+- Auto-loads config on startup (if the file exists)
 - Always-on-top GUI window
 
 ## Testing
 
-Logic แยกอยู่ใน `PixelLogic.ahk` (`ColorDelta` · `SafeInt` · `ShouldTrigger` · `ArrayWithoutIndex` · `CountRowSections`) — ทั้ง main และ tests `#Include` ไฟล์เดียวกัน เทสต์จึง**ไม่ drift** จาก production. (`CountRowSections` อ่านไฟล์ ini จึงไม่ pure แต่ deterministic ตาม path — เทสต์ด้วย ini ชั่วคราวที่สร้างด้วย `IniWrite`)
+Logic lives in `PixelLogic.ahk` (`ColorDelta` · `SafeInt` · `ShouldTrigger` · `ArrayWithoutIndex` · `CountRowSections`). Both main and tests `#Include` the same file, so the tests **cannot drift** from production. (`CountRowSections` reads an ini file so it is not pure, but it is deterministic per path; it is tested with a temporary ini created via `IniWrite`.)
 
 ```
 powershell -File tests\run_tests.ps1
-# หรือเรียกตรง:
+# or call directly:
 "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" /ErrorStdOut tests\run_tests.ahk
 ```
-- ผล print ออก stdout, **exit code = จำนวน fail** (0 = ผ่าน) → ใช้ใน CI ได้
-- `run_tests.ps1` รัน 2 ไฟล์: `run_tests.ahk` (unit, 28 เคส) + `gui_rebuild_test.ahk` (regression: rebuild-from-handler ต้องไม่ crash — เด้งหน้าต่างเล็ก ๆ แวบนึง)
-- ครอบคลุม: color delta, parse ตัวเลข, trigger/cooldown decision, array-shift ตอนลบแถว, นับ row section, และ pattern defer-rebuild
-- **GUI + คลิกจอจริง auto-test ไม่ได้** (ต้องขยับเมาส์/อ่าน pixel จริง) → ใช้ `tests\MANUAL_CHECKLIST.md`
-- ถ้าจะสร้างไฟล์ `.ini` ทดสอบเอง อย่าใช้ `Set-Content -Encoding utf8` (ใส่ BOM → `IniRead` อ่าน section แรกไม่เจอ) ใช้ `[System.IO.File]::WriteAllText()` (ไม่มี BOM) แทน
+- Results print to stdout; **exit code = number of failures** (0 = pass), usable in CI
+- `run_tests.ps1` runs 2 files: `run_tests.ahk` (unit, 28 cases) + `gui_rebuild_test.ahk` (regression: rebuild-from-handler must not crash; a small window flashes briefly)
+- Covers: color delta, number parsing, trigger/cooldown decision, array shift on row delete, row section counting, and the defer-rebuild pattern
+- **GUI and real screen clicks cannot be auto-tested** (they need real mouse movement and pixel reads) → use `tests\MANUAL_CHECKLIST.md`
+- If you create a test `.ini` yourself, don't use `Set-Content -Encoding utf8` (it adds a BOM → `IniRead` cannot find the first section); use `[System.IO.File]::WriteAllText()` (no BOM) instead
 
-อยากเพิ่ม logic ที่ test ได้ → เขียนเป็น pure function ใน `PixelLogic.ahk` (ห้ามแตะ GUI/จอ/global state) แล้วเพิ่ม assert ใน `run_tests.ahk`. **อย่า** validate `.ps1` runner ด้วยตัวอักษรไทย — Windows PowerShell 5.1 อ่าน `.ps1` ไม่มี BOM เป็น ANSI แล้ว parser พัง (runner จึง ASCII ล้วน)
+To add testable logic → write it as a pure function in `PixelLogic.ahk` (no GUI/screen/global state) and add asserts in `run_tests.ahk`. **Don't** put Thai characters in the `.ps1` runner: Windows PowerShell 5.1 reads a `.ps1` without BOM as ANSI and the parser breaks (so the runner is pure ASCII).
 
-## ข้อควรระวังเมื่อแก้โค้ด
+## Cautions when editing the code
 
-1. **AHK v2 syntax เท่านั้น** — `%var%` style เป็น v1; v2 ใช้ `var` ตรง ๆ และ `%var%` ใน string ต่างกัน
-2. **CoordMode ต้องตั้งก่อนใช้ `PixelGetColor` / `MouseClick`** — `CheckPixel` ตั้งซ้ำทุกรอบเพราะ timer thread อาจไม่ inherit
-3. **`checkBusy` ตั้ง `true` ก่อน click loop แล้ว `false` ตอนจบ `CheckPixel`** (ไม่ได้ใช้ try/finally) — ถ้าเพิ่ม early-return หรือ exception ระหว่างนั้น flag จะค้าง = monitoring หยุด ต้องเคลียร์เองทุกทางออก
-4. **GUI control arrays** — ชื่อจริงคือ `gOn`, `gX`, `gY`, `gClr`, `gArm` (index `1..rowCount` ตรง row) + ตัวเดี่ยว `gTol/gDelay/gRepeat/gPoll/gStatus/gStartBtn`. ปุ่ม Pick/Go/Delete ผูก handler ผ่าน closure `MakePickFn(i)` / `MakeGoFn(i)` / `MakeDeleteFn(i)`
-5. **`.ini` เก็บ `Baseline` เป็น integer** แต่ `Color` เป็น hex string (display only) — อย่าสับสน; ตอน START ใช้ `rowBaseline[]` ไม่อ่านสีใหม่
-6. **อย่า hardcode `10`** — ทุก loop ที่วน row ต้องใช้ `rowCount` (`BuildGUI`/`CheckPixel`/`ArmRows`/`SaveConfig`/`LoadConfig`). เพิ่มแถว = `SetRowCount` (➕), ลบแถวเฉพาะจุด = `DeleteRow(idx)` (🗑) — อย่าแก้ control/array ตรง ๆ (ดู rebuild pattern ด้านบน)
-7. **Tests** — pure logic มี unit test (`tests\run_tests.ps1`, ดูหัวข้อ Testing); แก้ `PixelLogic.ahk` แล้วต้องรันให้ผ่าน. logic ที่อยาก test ให้ไว้ที่ `PixelLogic.ahk` ไม่ใช่ main (ผูก GUI test ไม่ได้). GUI/คลิกจอ → manual checklist
-8. **🔴 อย่า `MyGui.Destroy()` ใน event handler ของปุ่มบน GUI ตัวเดียวกัน** → crash "Invalid memory read/write". ปุ่มที่ rebuild (Add/Load/Delete) ต้อง defer ด้วย `SetTimer(fn, -1)` (ดูรายละเอียด + ตัวอย่างในหัวข้อ rebuild pattern)
-9. **Syntax check เร็ว ๆ** — `AutoHotkey64.exe /ErrorStdOut PixelAutoClicker.ahk` (โหลดได้ = ไม่มี error ตอน parse; GUI จะเด้ง ปิดได้เลย)
+1. **AHK v2 syntax only**: `%var%` style is v1; v2 uses `var` directly, and `%var%` inside strings means something different
+2. **CoordMode must be set before using `PixelGetColor` / `MouseClick`**: `CheckPixel` sets it again every round because the timer thread may not inherit it
+3. **`checkBusy` is set `true` before the click loop and `false` at the end of `CheckPixel`** (no try/finally): if you add an early return or an exception in between, the flag gets stuck = monitoring stops. Clear it on every exit path
+4. **GUI control arrays**: the real names are `gOn`, `gX`, `gY`, `gClr`, `gArm` (index `1..rowCount` matches the row) plus the singles `gTol/gDelay/gRepeat/gPoll/gStatus/gStartBtn`. Pick/Go/Delete buttons are bound via the closures `MakePickFn(i)` / `MakeGoFn(i)` / `MakeDeleteFn(i)`
+5. **The `.ini` stores `Baseline` as an integer** but `Color` as a hex string (display only); don't mix them up. START uses `rowBaseline[]` and does not re-read colors
+6. **Don't hardcode `10`**: every loop over rows must use `rowCount` (`BuildGUI`/`CheckPixel`/`ArmRows`/`SaveConfig`/`LoadConfig`). Adding rows = `SetRowCount` (➕), deleting a specific row = `DeleteRow(idx)` (🗑); don't modify controls/arrays directly (see the rebuild pattern above)
+7. **Tests**: pure logic has unit tests (`tests\run_tests.ps1`, see Testing); after editing `PixelLogic.ahk` they must pass. Put logic you want to test in `PixelLogic.ahk`, not main (GUI can't be tested). GUI/screen clicks → manual checklist
+8. **🔴 Never call `MyGui.Destroy()` in an event handler of a button on the same GUI** → crash "Invalid memory read/write". Buttons that rebuild (Add/Load/Delete) must defer with `SetTimer(fn, -1)` (see details and examples in the rebuild pattern section)
+9. **Quick syntax check**: `AutoHotkey64.exe /ErrorStdOut PixelAutoClicker.ahk` (loads = no parse errors; the GUI will pop up, just close it)
