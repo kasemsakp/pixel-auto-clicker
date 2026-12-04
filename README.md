@@ -1,21 +1,21 @@
 # pixel-auto-clicker
 
-สคริปต์ AutoHotkey v2 สำหรับ Windows ที่เฝ้าดูสีของจุดบนหน้าจอได้หลายจุด (สูงสุด 30 จุด) เมื่อสีของจุดไหนเปลี่ยนเกินค่า Tolerance จะคลิกที่จุดนั้นให้อัตโนมัติ
+An AutoHotkey v2 script for Windows that watches the color of multiple points on the screen (up to 30). When the color at a point changes by more than the Tolerance, it clicks that point automatically.
 
-## วิธีใช้
+## Usage
 
-1. ติดตั้ง [AutoHotkey v2](https://www.autohotkey.com/)
-2. รัน `PixelAutoClicker.ahk`
-3. กด Pick ในแต่ละแถวแล้วคลิกเลือกจุดบนจอ (หรือกด F5) เพื่อจำสี baseline
-4. กด F6 เพื่อเริ่ม/หยุดเฝ้าดู
+1. Install [AutoHotkey v2](https://www.autohotkey.com/)
+2. Run `PixelAutoClicker.ahk`
+3. Press Pick on a row, then click a point on the screen (or press F5) to capture its baseline color
+4. Press F6 to start or stop monitoring
 
 | Key | Action |
 |-----|--------|
 | F6  | Start / Stop |
-| F5  | จับตำแหน่งระหว่าง Pick mode |
-| Esc | ยกเลิก Pick mode |
+| F5  | Capture position while in Pick mode |
+| Esc | Cancel Pick mode |
 
-ค่าที่ตั้งไว้จะ Save ลง `PixelAutoClicker.ini` ข้างสคริปต์ และโหลดกลับอัตโนมัติตอนเปิด
+Settings are saved to `PixelAutoClicker.ini` next to the script and loaded automatically on startup.
 
 ## Tests
 
@@ -23,4 +23,4 @@
 powershell -File tests\run_tests.ps1
 ```
 
-ส่วนที่ทดสอบอัตโนมัติไม่ได้ (GUI/คลิกจอ) อยู่ใน `tests\MANUAL_CHECKLIST.md`
+Checks that cannot be automated (GUI and screen clicks) are listed in `tests\MANUAL_CHECKLIST.md`.
